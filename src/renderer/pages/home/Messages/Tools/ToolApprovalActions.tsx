@@ -1,0 +1,125 @@
+import { LoadingIcon } from '@renderer/components/Icons'
+import { Button, MenuDivider, MenuItem, MenuList, Popover, PopoverContent, PopoverTrigger } from '@cherrystudio/ui'
+import { ChevronDown, CirclePlay, CircleX, ShieldCheck } from 'lucide-react'
+import type { FC, MouseEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import styled from 'styled-components'
+
+import type { ToolApprovalActions, ToolApprovalState } from './hooks/useToolApproval'
+
+export interface ToolApprovalActionsProps extends ToolApprovalState, ToolApprovalActions {
+  /** Compact mode for use in headers */
+  compact?: boolean
+  /** Show abort button when executing */
+  showAbort?: boolean
+  /** Abort handler */
+  onAbort?: () => void
+}
+
+/**
+ * Unified tool approval action buttons
+ * Used in both MessageMcpTool and ToolPermissionRequestCard
+ */
+export const ToolApprovalActionsComponent: FC<ToolApprovalActionsProps> = ({
+  isWaiting,
+  isExecuting,
+  isSubmitting,
+  confirm,
+  cancel,
+  autoApprove,
+  compact = false,
+  showAbort = false,
+  onAbort
+}) => {
+  const { t } = useTranslation()
+
+  // Stop event propagation to prevent collapse toggle
+  const handleClick = (e: MouseEvent, handler: () => void) => {
+    e.stopPropagation()
+    handler()
+  }
+
+  // Nothing to show if not waiting and not executing
+  if (!isWaiting && !isExecuting) return null
+
+  // Executing state - show loading or abort button
+  if (isExecuting) {
+    if (showAbort && onAbort) {
+      return (
+        <ActionsContainer $compact={compact} onClick={(e) => e.stopPropagation()}>
+          <Button size="sm" variant="destructive" onClick={(e) => handleClick(e, onAbort)}>
+            {t('chat.input.pause')}
+          </Button>
+        </ActionsContainer>
+      )
+    }
+    return (
+      <ActionsContainer $compact={compact} onClick={(e) => e.stopPropagation()}>
+        <LoadingIndicator>
+          <LoadingIcon />
+          {!compact && <span>{t('message.tools.invoking')}</span>}
+        </LoadingIndicator>
+      </ActionsContainer>
+    )
+  }
+
+  // Waiting state - show confirm/cancel buttons
+  return (
+    <ActionsContainer $compact={compact} onClick={(e) => e.stopPropagation()}>
+      <Button size="sm" variant="destructive" disabled={isSubmitting} onClick={(e) => handleClick(e, cancel)}>
+        <CircleX size={compact ? 13 : 14} className="lucide-custom" />
+        {!compact && t('common.cancel')}
+      </Button>
+
+      {autoApprove ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button size="sm" variant="default" disabled={isSubmitting} onClick={(e) => handleClick(e, confirm)}>
+              <CirclePlay size={compact ? 13 : 15} className="lucide-custom" />
+              {t('settings.mcp.tools.run', 'Run')}
+              <ChevronDown size={compact ? 12 : 14} />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <MenuList>
+              <MenuItem
+                icon={<ShieldCheck size={14} />}
+                label={t('settings.mcp.tools.autoApprove.label')}
+                onClick={() => autoApprove()}
+              />
+            </MenuList>
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <Button size="sm" variant="default" disabled={isSubmitting} onClick={(e) => handleClick(e, confirm)}>
+          <CirclePlay size={compact ? 13 : 15} className="lucide-custom" />
+          {t('settings.mcp.tools.run', 'Run')}
+        </Button>
+      )}
+    </ActionsContainer>
+  )
+}
+
+// Styled components
+
+const ActionsContainer = styled.div<{ $compact: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: ${(props) => (props.$compact ? '4px' : '8px')};
+
+  .ant-btn-sm {
+    height: ${(props) => (props.$compact ? '24px' : '28px')};
+    padding: ${(props) => (props.$compact ? '0 6px' : '0 8px')};
+    font-size: ${(props) => (props.$compact ? '12px' : '13px')};
+  }
+`
+
+const LoadingIndicator = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-primary);
+  font-size: 12px;
+`
+
+export default ToolApprovalActionsComponent

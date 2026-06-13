@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Office - Visual QA</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body, #root { width: 100%; height: 100%; overflow: hidden; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: white; }
+
+    #ai-office-page { display: flex; flex-direction: column; width: 100%; height: 100%; }
+    .canvas-container { position: relative; flex: 1; }
+    .controls { position: absolute; bottom: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .controls-left { display: flex; flex-direction: column; gap: 8px; }
+    .controls-right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .btn-group { display: flex; gap: 8px; }
+    .btn { padding: 8px 12px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.5); color: white; border-radius: 6px; cursor: pointer; font-size: 13px; backdrop-filter: blur(8px); }
+    .btn:hover { background: rgba(255,255,255,0.15); }
+    .btn.active { background: #1677ff; border-color: #1677ff; }
+    .seg-group { display: flex; gap: 2px; background: rgba(0,0,0,0.4); border-radius: 6px; padding: 2px; backdrop-filter: blur(8px); }
+    .seg-item { padding: 4px 10px; font-size: 12px; cursor: pointer; border-radius: 4px; color: rgba(255,255,255,0.7); }
+    .seg-item:hover { color: white; }
+    .seg-item.active { background: #1677ff; color: white; }
+    .state-badge { position: absolute; top: 16px; left: 16px; background: rgba(0,0,0,0.5); padding: 6px 12px; border-radius: 6px; font-size: 13px; backdrop-filter: blur(8px); }
+    .fps-badge { position: absolute; top: 16px; right: 16px; background: rgba(0,0,0,0.5); padding: 6px 12px; border-radius: 6px; font-size: 13px; font-family: monospace; color: #4ade80; backdrop-filter: blur(8px); }
+    .label { font-size: 11px; color: rgba(255,255,255,0.5); margin-bottom: 2px; }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div id="ai-office-page">
+      <div class="canvas-container">
+        <div id="canvas-mount" style="width:100%;height:100%;"></div>
+
+        <div class="state-badge" id="state-label">待机中</div>
+        <div class="fps-badge" id="fps-label">-- FPS</div>
+
+        <div class="controls">
+          <div class="controls-left">
+            <div class="btn-group">
+              <button class="btn active" data-state="idle" onclick="setState('idle')">😊 待机</button>
+              <button class="btn" data-state="talking" onclick="setState('talking')">🎙️ 对话</button>
+              <button class="btn" data-state="working" onclick="setState('working')">💻 工作</button>
+              <button class="btn" data-state="resting" onclick="setState('resting')">☕ 休息</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="label">📷</span>
+              <div class="seg-group" id="camera-seg"></div>
+            </div>
+          </div>
+          <div class="controls-right">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="label">🎭</span>
+              <div class="seg-group" id="style-seg"></div>
+            </div>
+            <div class="btn-group">
+              <button class="btn" id="btn-rotate" onclick="toggleRotate()">🔄 旋转</button>
+              <button class="btn active" id="btn-fx" onclick="toggleFx()">👁️ 特效</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import React from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { Canvas } from '@react-three/fiber';
+    import * as THREE from 'three';
+
+    // Import AI Office components directly
+    import { Avatar, AvatarStateMachine, CameraController, OfficeRoom, PostProcessing } from '../../src/renderer/components/AIOffice/index';
+    import { CAMERA_PRESETS } from '../../src/renderer/components/AIOffice/CameraController';
+
+    // Make these available globally
+    window.CAMERA_PRESETS = CAMERA_PRESETS;
+    window.AvatarStateMachine = AvatarStateMachine;
+
+    // App state
+    const state = {
+      animationState: 'idle',
+      avatarStyle: 'cartoon',
+      cameraPreset: 'overview',
+      autoRotate: false,
+      postProcessing: true,
+      stateMachine: new AvatarStateMachine()
+    };
+
+    window.state = state;
+
+    // Build camera presets UI
+    const cameraSeg = document.getElementById('camera-seg');
+    Object.keys(CAMERA_PRESETS).forEach(key => {
+      const div = document.createElement('div');
+      div.className = 'seg-item' + (key === 'overview' ? ' active' : '');
+      div.textContent = key;
+      div.dataset.camera = key;
+      div.onclick = () => {
+        state.cameraPreset = key;
+        cameraSeg.querySelectorAll('.seg-item').forEach(s => s.classList.remove('active'));
+        div.classList.add('active');
+        render();
+      };
+      cameraSeg.appendChild(div);
+    });
+
+    // Build style presets UI
+    const styleSeg = document.getElementById('style-seg');
+    ['cartoon', 'q', 'realistic'].forEach(style => {
+      const div = document.createElement('div');
+      div.className = 'seg-item' + (style === 'cartoon' ? ' active' : '');
+      div.textContent = style;
+      div.dataset.style = style;
+      div.onclick = () => {
+        state.avatarStyle = style;
+        styleSeg.querySelectorAll('.seg-item').forEach(s => s.classList.remove('active'));
+        div.classList.add('active');
+        render();
+      };
+      styleSeg.appendChild(div);
+    });
+
+    // Global functions
+    window.setState = (newState) => {
+      const eventMap = {
+        idle: null,
+        talking: state.animationState === 'talking' ? { type: 'STOP_TALKING' } : { type: 'START_TALKING' },
+        working: state.animationState === 'working' ? { type: 'STOP_WORKING' } : { type: 'START_WORKING' },
+        resting: state.animationState === 'resting' ? { type: 'STOP_RESTING' } : { type: 'START_RESTING' }
+      };
+
+      if (newState === 'idle') {
+        // Send stop event for current state
+        const stopMap = {
+          talking: { type: 'STOP_TALKING' },
+          working: { type: 'STOP_WORKING' },
+          resting: { type: 'STOP_RESTING' }
+        };
+        if (stopMap[state.animationState]) {
+          const result = state.stateMachine.send(stopMap[state.animationState]);
+          state.animationState = result;
+        }
+      } else {
+        const result = state.stateMachine.send(eventMap[newState]);
+        state.animationState = result;
+      }
+
+      // Update UI
+      document.querySelectorAll('[data-state]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.state === state.animationState);
+      });
+
+      const labels = { idle: '待机中', talking: '对话中', working: '工作中', resting: '休息中' };
+      document.getElementById('state-label').textContent = labels[state.animationState] || state.animationState;
+
+      render();
+    };
+
+    window.toggleRotate = () => {
+      state.autoRotate = !state.autoRotate;
+      document.getElementById('btn-rotate').classList.toggle('active', state.autoRotate);
+      render();
+    };
+
+    window.toggleFx = () => {
+      state.postProcessing = !state.postProcessing;
+      document.getElementById('btn-fx').classList.toggle('active', state.postProcessing);
+      render();
+    };
+
+    // FPS tracking
+    let frameCount = 0;
+    let lastFpsTime = performance.now();
+    function updateFps() {
+      frameCount++;
+      const now = performance.now();
+      if (now - lastFpsTime >= 1000) {
+        document.getElementById('fps-label').textContent = frameCount + ' FPS';
+        frameCount = 0;
+        lastFpsTime = now;
+      }
+      requestAnimationFrame(updateFps);
+    }
+    requestAnimationFrame(updateFps);
+
+    // React Three Fiber App Component
+    function Scene() {
+      return React.createElement(React.Fragment, null,
+        React.createElement(OfficeRoom),
+        React.createElement(Avatar, {
+          animationState: state.animationState,
+          stateMachine: state.stateMachine,
+          style: state.avatarStyle
+        }),
+        React.createElement(CameraController, {
+          preset: state.cameraPreset,
+          autoRotate: state.autoRotate,
+          animationState: state.animationState
+        }),
+        state.postProcessing ? React.createElement(PostProcessing, { enabled: true }) : null
+      );
+    }
+
+    function App() {
+      return React.createElement(Canvas, {
+        shadows: true,
+        dpr: [1, 2],
+        camera: { position: [4, 4, 4], fov: 50, near: 0.1, far: 100 },
+        gl: {
+          antialias: true,
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.2,
+          preserveDrawingBuffer: true
+        },
+        onCreated: ({ gl }) => {
+          gl.shadowMap.enabled = true;
+          gl.shadowMap.type = THREE.PCFSoftShadowMap;
+        },
+        style: { width: '100%', height: '100%' }
+      }, React.createElement(Scene));
+    }
+
+    // Render function
+    let root = null;
+    function render() {
+      if (!root) {
+        root = createRoot(document.getElementById('canvas-mount'));
+      }
+      root.render(React.createElement(App));
+    }
+
+    render();
+  </script>
+</body>
+</html>

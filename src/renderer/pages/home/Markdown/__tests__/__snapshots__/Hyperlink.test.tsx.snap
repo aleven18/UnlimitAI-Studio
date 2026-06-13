@@ -1,0 +1,15 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Hyperlink > should match snapshot for normal url 1`] = `
+<div>
+  <div
+    data-testid="popover"
+  >
+    <span
+      data-testid="popover-trigger"
+    >
+      Child
+    </span>
+  </div>
+</div>
+`;
