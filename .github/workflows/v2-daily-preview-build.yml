@@ -51,7 +51,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
     steps:
       - name: Check out workflow repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -188,7 +188,7 @@ jobs:
 
     steps:
       - name: Check out selected preview branch
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.metadata.outputs.sha }}
           fetch-depth: 1
@@ -527,7 +527,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out workflow scripts
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.metadata.outputs.sha }}
           fetch-depth: 1
